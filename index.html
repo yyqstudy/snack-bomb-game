@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>零食炸弹 💣</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        h1 { color: white; margin-bottom: 10px; font-size: 2rem; }
+        .subtitle { color: rgba(255,255,255,0.8); margin-bottom: 20px; }
+        .status {
+            background: rgba(255,255,255,0.9);
+            padding: 15px 25px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-size: 1.1rem;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .chips-container {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            max-width: 400px;
+            background: rgba(255,255,255,0.15);
+            padding: 20px;
+            border-radius: 16px;
+        }
+        .chip {
+            width: 70px;
+            height: 70px;
+            background: linear-gradient(145deg, #f4d03f, #d4ac0d);
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2), inset 0 -3px 6px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+            user-select: none;
+        }
+        .chip:hover:not(.revealed) { transform: scale(1.1); }
+        .chip.revealed { cursor: default; }
+        .chip.bomb { 
+            background: linear-gradient(145deg, #e74c3c, #c0392b);
+            animation: shake 0.5s;
+        }
+        .chip.safe { 
+            background: linear-gradient(145deg, #2ecc71, #27ae60);
+        }
+        .chip.eaten {
+            opacity: 0.3;
+            transform: scale(0.8);
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .btn {
+            margin-top: 20px;
+            padding: 12px 30px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-primary { background: #3498db; color: white; }
+        .btn-primary:hover { background: #2980b9; }
+        .btn-danger { background: #e74c3c; color: white; }
+        .btn-danger:hover { background: #c0392b; }
+        .hidden { display: none; }
+        .score { color: #f39c12; font-weight: bold; }
+        .mode-select {
+            background: rgba(255,255,255,0.9);
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .mode-select button {
+            margin: 5px;
+            padding: 10px 20px;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <h1>💣 零食炸弹</h1>
+    <p class="subtitle">在薯片堆里找出炸弹！</p>
+    
+    <div class="mode-select" id="modeSelect">
+        <h3>🎮 选择模式</h3>
+        <br>
+        <button class="btn btn-primary" onclick="startGame('set')">👆 我来放炸弹</button>
+        <button class="btn btn-primary" onclick="startGame('guess')">🤔 我来猜炸弹</button>
+    </div>
+
+    <div class="status hidden" id="status">
+        游戏进行中... 点击薯片开始！
+    </div>
+
+    <div class="chips-container hidden" id="chips"></div>
+
+    <button class="btn btn-danger hidden" id="restartBtn" onclick="restartGame()">
+        🔄 重新开始
+    </button>
+
+    <script>
+        const TOTAL_CHIPS = 12;
+        const BOMB_COUNT = 3;
+        let bombs = [];
+        let revealed = [];
+        let gameOver = false;
+        let currentMode = '';
+        let safeEaten = 0;
+
+        function startGame(mode) {
+            currentMode = mode;
+            bombs = [];
+            revealed = [];
+            gameOver = false;
+            safeEaten = 0;
+            
+            // 随机放置炸弹
+            while(bombs.length < BOMB_COUNT) {
+                const pos = Math.floor(Math.random() * TOTAL_CHIPS);
+                if(!bombs.includes(pos)) bombs.push(pos);
+            }
+            
+            console.log('炸弹位置（调试用）:', bombs); // 放炸弹的人可以看到
+            
+            document.getElementById('modeSelect').classList.add('hidden');
+            document.getElementById('status').classList.remove('hidden');
+            document.getElementById('chips').classList.remove('hidden');
+            document.getElementById('restartBtn').classList.remove('hidden');
+            
+            renderChips();
+            updateStatus();
+        }
+
+        function renderChips() {
+            const container = document.getElementById('chips');
+            container.innerHTML = '';
+            for(let i = 0; i < TOTAL_CHIPS; i++) {
+                const chip = document.createElement('div');
+                chip.className = 'chip';
+                chip.id = 'chip-' + i;
+                chip.onclick = () => handleClick(i);
+                container.appendChild(chip);
+            }
+        }
+
+        function handleClick(index) {
+            if(gameOver || revealed.includes(index)) return;
+            
+            revealed.push(index);
+            const chip = document.getElementById('chip-' + index);
+            
+            if(bombs.includes(index)) {
+                // 踩到炸弹
+                chip.classList.add('revealed', 'bomb');
+                chip.innerHTML = '💣';
+                gameOver = true;
+                revealAll();
+                updateStatus('💥 游戏结束！踩到炸弹了！');
+            } else {
+                // 安全
+                chip.classList.add('revealed', 'safe');
+                chip.innerHTML = '😋';
+                safeEaten++;
+                
+                // 可以选择吃掉
+                setTimeout(() => {
+                    chip.classList.add('eaten');
+                    chip.innerHTML = '🍟';
+                }, 500);
+                
+                if(safeEaten === TOTAL_CHIPS - BOMB_COUNT) {
+                    gameOver = true;
+                    updateStatus('🎉 恭喜！你吃完了所有安全薯片！');
+                } else {
+                    updateStatus();
+                }
+            }
+        }
+
+        function revealAll() {
+            for(let i = 0; i < TOTAL_CHIPS; i++) {
+                if(!revealed.includes(i)) {
+                    const chip = document.getElementById('chip-' + i);
+                    chip.classList.add('revealed');
+                    if(bombs.includes(i)) {
+                        chip.innerHTML = '💣';
+                        chip.classList.add('bomb');
+                    }
+                }
+            }
+        }
+
+        function updateStatus(msg) {
+            const status = document.getElementById('status');
+            if(msg) {
+                status.textContent = msg;
+            } else {
+                const remaining = TOTAL_CHIPS - revealed.length;
+                const safeLeft = remaining - (bombs.filter(b => !revealed.includes(b)).length);
+                status.textContent = `模式: ${currentMode === 'set' ? '放炸弹' : '猜炸弹'} | 已翻开: ${revealed.length} | 剩余: ${remaining} | 已吃: ${safeEaten}片`;
+            }
+        }
+
+        function restartGame() {
+            document.getElementById('modeSelect').classList.remove('hidden');
+            document.getElementById('status').classList.add('hidden');
+            document.getElementById('chips').classList.add('hidden');
+            document.getElementById('restartBtn').classList.add('hidden');
+            document.getElementById('chips').innerHTML = '';
+        }
+    </script>
+</body>
+</html>
